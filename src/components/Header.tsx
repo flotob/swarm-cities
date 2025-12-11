@@ -8,7 +8,18 @@ interface HeaderProps {
 }
 
 export function Header({ onLogoClick, showBackButton }: HeaderProps) {
-  const { status } = useBeeContext()
+  const { status, nodeInfo } = useBeeContext()
+  
+  const getStatusText = () => {
+    if (status === 'checking') return 'Connecting...'
+    if (status === 'connected') {
+      if (nodeInfo.provider === 'window.swarm') {
+        return 'Swarm Ready'
+      }
+      return 'Bee Connected'
+    }
+    return 'Offline'
+  }
   
   return (
     <header className="header">
@@ -25,13 +36,9 @@ export function Header({ onLogoClick, showBackButton }: HeaderProps) {
       </div>
       
       <div className="header-right">
-        <div className={`status-indicator ${status}`}>
+        <div className={`status-indicator ${status}`} title={nodeInfo.provider}>
           <span className="status-dot"></span>
-          <span className="status-text">
-            {status === 'checking' && 'Checking...'}
-            {status === 'connected' && 'Bee Connected'}
-            {status === 'disconnected' && 'Bee Offline'}
-          </span>
+          <span className="status-text">{getStatusText()}</span>
         </div>
         
         <ConnectButton 

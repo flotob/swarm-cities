@@ -1,32 +1,35 @@
 import { createContext, useContext, ReactNode } from 'react'
 import { Bee } from '@ethersphere/bee-js'
-import { useBee, BeeStatus, BeeNodeInfo } from '../hooks/useBee'
+import { useSwarm, SwarmStatus, SwarmNodeInfo } from '../hooks/useSwarm'
 
-interface BeeContextValue {
+interface SwarmContextValue {
   bee: Bee
-  status: BeeStatus
-  nodeInfo: BeeNodeInfo
+  status: SwarmStatus
+  nodeInfo: SwarmNodeInfo
   error: string | null
   checkConnection: () => Promise<void>
+  hasWindowSwarm: boolean
 }
 
-const BeeContext = createContext<BeeContextValue | null>(null)
+const SwarmContext = createContext<SwarmContextValue | null>(null)
 
 export function BeeProvider({ children }: { children: ReactNode }) {
-  const beeState = useBee()
+  const swarmState = useSwarm()
   
   return (
-    <BeeContext.Provider value={beeState}>
+    <SwarmContext.Provider value={swarmState}>
       {children}
-    </BeeContext.Provider>
+    </SwarmContext.Provider>
   )
 }
 
 export function useBeeContext() {
-  const context = useContext(BeeContext)
+  const context = useContext(SwarmContext)
   if (!context) {
     throw new Error('useBeeContext must be used within a BeeProvider')
   }
   return context
 }
 
+// Alias for clarity - same context, different name
+export const useSwarmContext = useBeeContext

@@ -1,51 +1,33 @@
-import { useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import { useFileStore } from '../../store/fileStore'
+import { MonacoEditor } from './MonacoEditor'
 import { getFileIcon, formatFileSize } from '../../utils/fileUtils'
+import { getMonacoLanguage, getLanguageDisplayName } from '../../utils/editorUtils'
 import './Editor.css'
 
 export function Editor() {
-  const { getSelectedFile, updateFileContent, getAllFiles, selectFile } = useFileStore()
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const { 
+    getSelectedFile, 
+    getOpenFiles,
+    updateFileContent, 
+    getAllFiles, 
+    selectFile,
+    closeFile,
+  } = useFileStore()
   
   const selectedFile = getSelectedFile()
+  const openFiles = getOpenFiles()
   const allFiles = getAllFiles()
   
-  // Find open files (for tabs - just using selected for now, can expand later)
-  const openFiles = selectedFile ? [selectedFile] : []
-  
-  useEffect(() => {
-    // Focus textarea when file changes
-    if (selectedFile && !selectedFile.isBinary && textareaRef.current) {
-      textareaRef.current.focus()
-    }
-  }, [selectedFile?.id])
-  
-  const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleContentChange = useCallback((content: string) => {
     if (selectedFile) {
-      updateFileContent(selectedFile.id, e.target.value)
+      updateFileContent(selectedFile.id, content)
     }
-  }
+  }, [selectedFile, updateFileContent])
   
-  // Handle Tab key for indentation
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      const textarea = e.currentTarget
-      const start = textarea.selectionStart
-      const end = textarea.selectionEnd
-      const value = textarea.value
-      
-      // Insert 2 spaces for tab
-      const newValue = value.substring(0, start) + '  ' + value.substring(end)
-      
-      if (selectedFile) {
-        updateFileContent(selectedFile.id, newValue)
-        // Set cursor position after the inserted spaces
-        requestAnimationFrame(() => {
-          textarea.selectionStart = textarea.selectionEnd = start + 2
-        })
-      }
-    }
+  const handleCloseTab = (e: React.MouseEvent, fileId: string) => {
+    e.stopPropagation()
+    closeFile(fileId)
   }
   
   if (allFiles.length === 0) {
@@ -79,10 +61,24 @@ export function Editor() {
       return (
         <div className="editor-preview">
           <div className="editor-tabs">
-            <div className="editor-tab active">
-              <span className="tab-icon">{getFileIcon(selectedFile.path, selectedFile.mimeType)}</span>
-              <span className="tab-name">{selectedFile.path}</span>
-            </div>
+            {openFiles.map(file => (
+              <div 
+                key={file.id}
+                className={`editor-tab ${file.id === selectedFile.id ? 'active' : ''}`}
+                onClick={() => selectFile(file.id)}
+              >
+                <span className="tab-icon">{getFileIcon(file.path, file.mimeType)}</span>
+                <span className="tab-name">{file.path.split('/').pop()}</span>
+                {file.isDirty && <span className="tab-dirty">•</span>}
+                <button 
+                  className="tab-close" 
+                  onClick={(e) => handleCloseTab(e, file.id)}
+                  title="Close"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
           <div className="preview-container">
             <img src={src} alt={selectedFile.path} className="preview-image" />
@@ -99,10 +95,24 @@ export function Editor() {
     return (
       <div className="editor-preview">
         <div className="editor-tabs">
-          <div className="editor-tab active">
-            <span className="tab-icon">{getFileIcon(selectedFile.path, selectedFile.mimeType)}</span>
-            <span className="tab-name">{selectedFile.path}</span>
-          </div>
+          {openFiles.map(file => (
+            <div 
+              key={file.id}
+              className={`editor-tab ${file.id === selectedFile.id ? 'active' : ''}`}
+              onClick={() => selectFile(file.id)}
+            >
+              <span className="tab-icon">{getFileIcon(file.path, file.mimeType)}</span>
+              <span className="tab-name">{file.path.split('/').pop()}</span>
+              {file.isDirty && <span className="tab-dirty">•</span>}
+              <button 
+                className="tab-close" 
+                onClick={(e) => handleCloseTab(e, file.id)}
+                title="Close"
+              >
+                ×
+              </button>
+            </div>
+          ))}
         </div>
         <div className="preview-container binary-preview">
           <span className="binary-icon">{getFileIcon(selectedFile.path, selectedFile.mimeType)}</span>
@@ -114,6 +124,8 @@ export function Editor() {
     )
   }
   
+  const language = getMonacoLanguage(selectedFile.path, selectedFile.mimeType)
+  
   return (
     <div className="editor">
       <div className="editor-tabs">
@@ -124,29 +136,33 @@ export function Editor() {
             onClick={() => selectFile(file.id)}
           >
             <span className="tab-icon">{getFileIcon(file.path, file.mimeType)}</span>
-            <span className="tab-name">{file.path}</span>
+            <span className="tab-name">{file.path.split('/').pop()}</span>
             {file.isDirty && <span className="tab-dirty">•</span>}
+            <button 
+              className="tab-close" 
+              onClick={(e) => handleCloseTab(e, file.id)}
+              title="Close"
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>
       
       <div className="editor-content">
-        <textarea
-          ref={textareaRef}
-          className="editor-textarea"
-          value={selectedFile.content}
+        <MonacoEditor
+          key={selectedFile.id}
+          file={selectedFile}
           onChange={handleContentChange}
-          onKeyDown={handleKeyDown}
-          spellCheck={false}
         />
       </div>
       
       <div className="editor-status">
-        <span>{selectedFile.mimeType}</span>
+        <span className="status-language">{getLanguageDisplayName(language)}</span>
         <span>{formatFileSize(selectedFile.size)}</span>
-        <span>Lines: {selectedFile.content.split('\n').length}</span>
+        <span>Ln {selectedFile.content.split('\n').length}</span>
+        <span>UTF-8</span>
       </div>
     </div>
   )
 }
-

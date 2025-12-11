@@ -6,7 +6,7 @@ interface HeroProps {
 }
 
 export function Hero({ onStartBuilding }: HeroProps) {
-  const { status, checkConnection } = useBeeContext()
+  const { status, nodeInfo, checkConnection } = useBeeContext()
   
   return (
     <section className="hero">
@@ -24,20 +24,21 @@ export function Hero({ onStartBuilding }: HeroProps) {
       
       {status === 'disconnected' && (
         <div className="card warning-card">
-          <h3>⚠️ Bee Node Status</h3>
+          <h3>⚠️ Swarm Connection</h3>
           <p>
-            Local Bee node not detected at <code>localhost:1633</code>. 
-            You can still build your site — publishing requires a Swarm-enabled browser or local Bee node.
+            {nodeInfo.provider === 'none' && !window.swarm ? (
+              <>
+                No Swarm connection detected. For the best experience, use{' '}
+                <strong>Freedom Browser</strong> which has built-in Swarm support.
+                You can still build your site offline.
+              </>
+            ) : (
+              <>
+                Swarm node is not responding. Please wait or check your connection.
+              </>
+            )}
           </p>
           <div className="card-actions">
-            <a 
-              href="https://docs.ethswarm.org/docs/bee/installation/quick-start" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="link-button"
-            >
-              Learn about Bee →
-            </a>
             <button onClick={checkConnection} className="secondary-button">
               Retry Connection
             </button>
@@ -47,15 +48,21 @@ export function Hero({ onStartBuilding }: HeroProps) {
 
       {status === 'connected' && (
         <div className="card success-card">
-          <h3>✓ Bee Node Connected</h3>
-          <p>Your local Bee node is running. You can publish directly from here.</p>
+          <h3>✓ {nodeInfo.provider === 'window.swarm' ? 'Swarm Ready' : 'Bee Node Connected'}</h3>
+          <p>
+            {nodeInfo.provider === 'window.swarm' ? (
+              <>Connected via Freedom Browser. You can create and publish websites directly to the Swarm network.</>
+            ) : (
+              <>Connected to local Bee node{nodeInfo.version ? ` (v${nodeInfo.version})` : ''}. Ready to publish.</>
+            )}
+          </p>
         </div>
       )}
 
       {status === 'checking' && (
         <div className="card info-card">
-          <h3>🔄 Checking Connection...</h3>
-          <p>Looking for local Bee node...</p>
+          <h3>🔄 Connecting...</h3>
+          <p>Looking for Swarm connection...</p>
         </div>
       )}
       

@@ -16,6 +16,7 @@ interface FileStore {
   // State
   files: Map<string, ProjectFile>
   selectedFileId: string | null
+  openFileIds: string[]  // Ordered list of open file IDs (tabs)
   expandedFolders: Set<string>
   
   // Actions
@@ -25,6 +26,8 @@ interface FileStore {
   deleteFile: (id: string) => void
   renameFile: (id: string, newPath: string) => boolean
   selectFile: (id: string | null) => void
+  openFile: (id: string) => void
+  closeFile: (id: string) => void
   toggleFolder: (path: string) => void
   
   // Getters
@@ -33,6 +36,7 @@ interface FileStore {
   getFileTree: () => FileTreeNode[]
   getAllFiles: () => ProjectFile[]
   getSelectedFile: () => ProjectFile | undefined
+  getOpenFiles: () => ProjectFile[]
   hasUnsavedChanges: () => boolean
   
   // Bulk operations
@@ -44,6 +48,7 @@ interface FileStore {
 export const useFileStore = create<FileStore>((set, get) => ({
   files: new Map(),
   selectedFileId: null,
+  openFileIds: [],
   expandedFolders: new Set(),
   
   createFile: (options: CreateFileOptions) => {
@@ -152,11 +157,22 @@ export const useFileStore = create<FileStore>((set, get) => ({
       const newFiles = new Map(state.files)
       newFiles.delete(id)
       
-      const newSelectedId = state.selectedFileId === id 
-        ? null 
-        : state.selectedFileId
+      // Remove from open files
+      const newOpenIds = state.openFileIds.filter(fid => fid !== id)
       
-      return { files: newFiles, selectedFileId: newSelectedId }
+      // Select another file if we're deleting the selected one
+      let newSelectedId = state.selectedFileId
+      if (state.selectedFileId === id) {
+        const closingIndex = state.openFileIds.indexOf(id)
+        if (newOpenIds.length > 0) {
+          const newIndex = Math.min(closingIndex, newOpenIds.length - 1)
+          newSelectedId = newOpenIds[newIndex]
+        } else {
+          newSelectedId = null
+        }
+      }
+      
+      return { files: newFiles, selectedFileId: newSelectedId, openFileIds: newOpenIds }
     })
   },
   
@@ -193,7 +209,50 @@ export const useFileStore = create<FileStore>((set, get) => ({
   },
   
   selectFile: (id: string | null) => {
-    set({ selectedFileId: id })
+    if (id) {
+      // Also open the file if not already open
+      set(state => {
+        const newOpenIds = state.openFileIds.includes(id) 
+          ? state.openFileIds 
+          : [...state.openFileIds, id]
+        return { selectedFileId: id, openFileIds: newOpenIds }
+      })
+    } else {
+      set({ selectedFileId: id })
+    }
+  },
+  
+  openFile: (id: string) => {
+    set(state => {
+      if (state.openFileIds.includes(id)) {
+        return { selectedFileId: id }
+      }
+      return { 
+        openFileIds: [...state.openFileIds, id],
+        selectedFileId: id,
+      }
+    })
+  },
+  
+  closeFile: (id: string) => {
+    set(state => {
+      const newOpenIds = state.openFileIds.filter(fid => fid !== id)
+      let newSelectedId = state.selectedFileId
+      
+      // If we're closing the selected file, select another open file
+      if (state.selectedFileId === id) {
+        const closingIndex = state.openFileIds.indexOf(id)
+        if (newOpenIds.length > 0) {
+          // Select the file before or after the closed one
+          const newIndex = Math.min(closingIndex, newOpenIds.length - 1)
+          newSelectedId = newOpenIds[newIndex]
+        } else {
+          newSelectedId = null
+        }
+      }
+      
+      return { openFileIds: newOpenIds, selectedFileId: newSelectedId }
+    })
   },
   
   toggleFolder: (path: string) => {
@@ -288,6 +347,13 @@ export const useFileStore = create<FileStore>((set, get) => ({
     return id ? get().files.get(id) : undefined
   },
   
+  getOpenFiles: () => {
+    const { openFileIds, files } = get()
+    return openFileIds
+      .map(id => files.get(id))
+      .filter((f): f is ProjectFile => f !== undefined)
+  },
+  
   hasUnsavedChanges: () => {
     for (const file of get().files.values()) {
       if (file.isDirty) return true
@@ -296,7 +362,7 @@ export const useFileStore = create<FileStore>((set, get) => ({
   },
   
   clearAllFiles: () => {
-    set({ files: new Map(), selectedFileId: null, expandedFolders: new Set() })
+    set({ files: new Map(), selectedFileId: null, openFileIds: [], expandedFolders: new Set() })
   },
   
   loadStarterTemplate: () => {
