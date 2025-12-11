@@ -6,37 +6,39 @@
 
 Swarm Cities is a Neocities-inspired static website builder that runs entirely on the Swarm decentralized storage network. No backend servers, no centralized infrastructure—just peer-to-peer web hosting powered by Ethereum wallets and Swarm's incentivized storage.
 
+**Target Browser:** Freedom Browser (Swarm-enabled browser with `window.swarm` API)
+
 ---
 
 ## Architecture Overview
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Swarm Cities dApp                        │
-│              (Static app hosted on Swarm)                   │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │   File       │  │   Code       │  │   Publishing     │  │
-│  │   Manager    │  │   Editor     │  │   Engine         │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-│                                                             │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │                    Bee-JS SDK                         │  │
-│  │  • File uploads (uploadFiles)                         │  │
-│  │  • Feed management (makeFeedWriter/Reader)            │  │
-│  │  • Manifest creation (createFeedManifest)             │  │
-│  └──────────────────────────────────────────────────────┘  │
-│                                                             │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌──────────────────┐        ┌──────────────────────────┐  │
-│  │  Ethereum Wallet │        │  Bee Node (localhost)    │  │
-│  │  • Identity      │        │  • API @ :1633           │  │
-│  │  • BZZ Payments  │        │  • Postage stamps        │  │
-│  └──────────────────┘        └──────────────────────────┘  │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                      Swarm Cities dApp                          │
+│                (Static app hosted on Swarm)                     │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌────────────────────┐    │
+│  │   File       │  │   Code       │  │   Publishing       │    │
+│  │   Manager    │  │   Editor     │  │   Engine           │    │
+│  └──────────────┘  └──────────────┘  └────────────────────┘    │
+│                                                                 │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │               Swarm Service Abstraction                   │  │
+│  │  Adapts to: window.swarm (prod) OR bee-js (local dev)    │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                                                                 │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │                   Freedom Browser                        │   │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐  │   │
+│  │  │ window.swarm│  │window.ether-│  │  Internal Bee   │  │   │
+│  │  │   API       │  │   eum       │  │     Node        │  │   │
+│  │  └─────────────┘  └─────────────┘  └─────────────────┘  │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
                     ┌─────────────────┐
@@ -45,25 +47,34 @@ Swarm Cities is a Neocities-inspired static website builder that runs entirely o
                     └─────────────────┘
 ```
 
+### Key Integration Points
+
+| API | Purpose | Provider |
+|-----|---------|----------|
+| `window.swarm` | Swarm uploads, downloads, feeds | Freedom Browser |
+| `window.ethereum` | Wallet connection, signing | Freedom Browser |
+| `bee-js` | Local development fallback | Direct to localhost |
+
 ---
 
 ## Development Phases
 
-### Phase 1: Foundation & Setup (Sprint 1)
-**Goal:** Establish project infrastructure and basic Bee-JS connectivity
+### Phase 1: Foundation & Setup ✅ COMPLETE
+**Goal:** Establish project infrastructure and basic connectivity
 
-#### Tasks:
-- [ ] **1.1** Initialize project with Vite + TypeScript scaffolding
-- [ ] **1.2** Install and configure `@ethersphere/bee-js` SDK
-- [ ] **1.3** Create basic app shell with routing
-- [ ] **1.4** Implement Bee node connection detection and status display
-- [ ] **1.5** Set up development environment with local Bee node
-- [ ] **1.6** Create configuration module for Bee API endpoint
+#### Completed:
+- [x] **1.1** Initialize project with Vite + React + TypeScript
+- [x] **1.2** Install `@ethersphere/bee-js`, wagmi, viem, RainbowKit
+- [x] **1.3** Create basic app shell with header and hero
+- [x] **1.4** Implement Bee node connection detection (local dev)
+- [x] **1.5** Set up wallet connection with RainbowKit
+- [x] **1.6** Create initial styling system with CSS variables
 
-#### Deliverables:
-- Working dev environment with hot reload
-- Basic UI shell that connects to local Bee node
-- Connection status indicator
+#### Delivered:
+- Working dev environment at `localhost:5173`
+- Wallet connect button (RainbowKit)
+- Bee connection status indicator
+- Distinctive visual theme
 
 ---
 
@@ -109,114 +120,103 @@ Swarm Cities is a Neocities-inspired static website builder that runs entirely o
 
 ---
 
-### Phase 4: Swarm Upload Engine (Sprint 4)
-**Goal:** Implement content publishing to Swarm network
+### Phase 4: Swarm Service & Upload Engine (Sprint 4)
+**Goal:** Implement abstracted content publishing to Swarm
 
 #### Tasks:
-- [ ] **4.1** Implement postage stamp detection and management
-  - List available stamps via `bee.getAllPostageBatch()`
-  - Display stamp status (usable, capacity, expiry)
-- [ ] **4.2** Build file-to-Blob conversion for uploads
-- [ ] **4.3** Implement `bee.uploadFiles()` integration
+- [ ] **4.1** Create Swarm service abstraction layer
+  ```typescript
+  // Detects environment and uses appropriate backend
+  if (window.swarm) → use window.swarm API
+  else → use bee-js with localhost:1633
+  ```
+- [ ] **4.2** Implement `uploadSite()` function
+  - Convert in-memory files to `File[]` objects
+  - Call `window.swarm.uploadFiles()` or `bee.uploadFiles()`
   - Set `indexDocument: 'index.html'`
-  - Set `errorDocument: '404.html'` if present
-  - Configure `deferred: false` for immediate availability
-  - Enable `pin: true` for local persistence
+- [ ] **4.3** Implement stamp handling
+  - In Freedom Browser: `window.swarm.getUsableStamp()`
+  - Local dev: manual batch ID configuration
 - [ ] **4.4** Create upload progress indicator
 - [ ] **4.5** Display resulting Swarm reference hash
-- [ ] **4.6** Implement upload error handling and retry logic
+- [ ] **4.6** Implement error handling with user-friendly messages
+  - Handle error codes: 4001, 4900, 4901, 4902, -32000
 
 #### Deliverables:
 - One-click publish to Swarm
-- Progress feedback during upload
-- Swarm hash display with copy button
+- Works in Freedom Browser AND local development
+- Clear error handling for all failure modes
 
 ---
 
 ### Phase 5: Feed System for Persistent URLs (Sprint 5)
-**Goal:** Enable updatable sites with stable addresses
+**Goal:** Enable updatable sites with stable addresses using wallet identity
 
 #### Tasks:
-- [ ] **5.1** Implement feed key generation and secure storage
-  - Generate keypair via `PrivateKey` class
-  - Store in localStorage (with encryption consideration)
-  - Provide key backup/export option
+- [ ] **5.1** Implement wallet-based feed signing
+  - Use `window.swarm.getWalletSigner()` in Freedom Browser
+  - Fallback to generated key for local dev
 - [ ] **5.2** Build feed writer integration
-  - Create topic from "website" string
-  - Initialize `bee.makeFeedWriter(topic, privateKey)`
-  - Upload reference via `writer.upload()`
+  - Create topic from site name/identifier
+  - Use `window.swarm.makeFeedWriter('sequence', topic, signer)`
+  - Update feed via `writer.upload()`
 - [ ] **5.3** Implement feed manifest creation
-  - Call `bee.createFeedManifest()` on first publish
-  - Store manifest hash for reuse
-- [ ] **5.4** Create "My Site URL" display with permanent feed address
-- [ ] **5.5** Implement site update flow (re-upload + feed update)
-- [ ] **5.6** Add feed key management UI (view, backup, restore)
+  - Call `window.swarm.createFeedManifest()` on first publish
+  - Store manifest reference in localStorage
+- [ ] **5.4** Create "My Site URL" display
+  - Show permanent `bzz://<manifest>/` URL
+  - Copy button for sharing
+- [ ] **5.5** Implement site update flow
+  - Re-upload files → get new reference
+  - Update feed → same URL, new content
+- [ ] **5.6** Handle first publish vs update scenarios
 
 #### Deliverables:
 - Persistent `bzz://` URL that survives updates
-- Key management interface
+- Wallet address = site ownership
 - Seamless update experience
 
 ---
 
-### Phase 6: Wallet Integration (Sprint 6)
-**Goal:** Connect Ethereum wallet for identity and payments
-
-#### Tasks:
-- [ ] **6.1** Implement wallet detection for the decentralized browser
-- [ ] **6.2** Display connected wallet address as user identity
-- [ ] **6.3** Show BZZ balance information
-- [ ] **6.4** Implement postage stamp purchase flow
-  - Estimate cost via `bee.getStorageCost()`
-  - Purchase via `bee.buyStorage()`
-  - Wait for batch to become usable
-- [ ] **6.5** Add transaction confirmation UI
-- [ ] **6.6** Handle wallet connection errors gracefully
-
-#### Deliverables:
-- Wallet connection and identity display
-- Self-service stamp purchasing
-- Balance and cost transparency
-
----
-
-### Phase 7: Polish & UX (Sprint 7)
+### Phase 6: Polish & UX (Sprint 6)
 **Goal:** Refine the user experience and visual design
 
 #### Tasks:
-- [ ] **7.1** Design and implement distinctive visual theme
-  - Avoid generic "AI slop" aesthetics
-  - Create cohesive color palette with sharp accents
-  - Select unique typography
-- [ ] **7.2** Add animations and micro-interactions
+- [ ] **6.1** Implement onboarding flow for new users
+  - Detect first visit
+  - Guide through wallet connection
+  - Explain stamps and publishing
+- [ ] **6.2** Add animations and micro-interactions
   - Page load transitions
-  - Button hover states
+  - File operation feedback
   - Upload progress animations
-- [ ] **7.3** Implement onboarding flow for new users
-- [ ] **7.4** Add helpful tooltips and documentation
-- [ ] **7.5** Create loading states and skeleton screens
-- [ ] **7.6** Implement responsive design for various screen sizes
-- [ ] **7.7** Add keyboard shortcuts for power users
+- [ ] **6.3** Create loading states and skeleton screens
+- [ ] **6.4** Implement responsive design for various screen sizes
+- [ ] **6.5** Add keyboard shortcuts for power users
+- [ ] **6.6** Add helpful tooltips and error recovery guidance
+- [ ] **6.7** Implement "no stamp" flow
+  - Detect error 4901
+  - Guide user to browser settings to acquire stamp
 
 #### Deliverables:
 - Polished, distinctive UI
 - Smooth user experience
-- Clear user guidance
+- Clear guidance for all scenarios
 
 ---
 
-### Phase 8: Testing & Deployment (Sprint 8)
+### Phase 7: Testing & Deployment (Sprint 7)
 **Goal:** Test thoroughly and deploy to Swarm
 
 #### Tasks:
-- [ ] **8.1** Test on Swarm testnet
-- [ ] **8.2** Verify upload/download cycle works correctly
-- [ ] **8.3** Test feed updates maintain URL stability
-- [ ] **8.4** Test with various file types and sizes
-- [ ] **8.5** Optimize bundle size for fast loading from Swarm
-- [ ] **8.6** Deploy Swarm Cities itself to Swarm
-- [ ] **8.7** Create feed manifest for the app itself
-- [ ] **8.8** Document the app's Swarm hash for distribution
+- [ ] **7.1** Test in Freedom Browser with real `window.swarm`
+- [ ] **7.2** Verify upload/download cycle works correctly
+- [ ] **7.3** Test feed updates maintain URL stability
+- [ ] **7.4** Test with various file types and sizes
+- [ ] **7.5** Optimize bundle size for fast loading from Swarm
+- [ ] **7.6** Deploy Swarm Cities itself to Swarm
+- [ ] **7.7** Create feed manifest for the app itself
+- [ ] **7.8** Document the app's Swarm hash for distribution
 
 #### Deliverables:
 - Fully tested application
@@ -230,38 +230,93 @@ Swarm Cities is a Neocities-inspired static website builder that runs entirely o
 | Component | Technology |
 |-----------|------------|
 | Framework | Vite + React + TypeScript |
-| Swarm SDK | `@ethersphere/bee-js` |
+| Swarm (Production) | `window.swarm` API (Freedom Browser) |
+| Swarm (Dev) | `@ethersphere/bee-js` + local node |
+| Wallet Connection | wagmi + viem + RainbowKit |
 | Code Editor | Monaco Editor or CodeMirror |
-| Styling | CSS Modules or Tailwind CSS |
-| State Management | React Context or Zustand |
+| Styling | CSS with custom properties |
+| State Management | React Context |
 | Build Output | Static files (HTML/JS/CSS) |
 
 ---
 
-## Key Technical Considerations
+## Swarm Service Abstraction
 
-### Postage Stamps
-- Required for all uploads
-- Minimum ~4.9 GB capacity
-- Has expiration (blocks-based)
-- Users need BZZ tokens to purchase
+The app uses an abstraction layer to work in both environments:
 
-### Feed Keys
-- Separate from wallet key (security)
-- Must be backed up by user
-- Loss = loss of update ability
-- Consider encryption at rest
+```typescript
+// src/services/swarm.ts
 
-### File Structure
-- Preserve relative paths in manifest
-- `index.html` as default entry
-- `404.html` for error handling
-- Support nested directories
+export async function uploadSite(files: File[]): Promise<UploadResult> {
+  if (window.swarm) {
+    // Production: Freedom Browser
+    const stamp = await window.swarm.getUsableStamp()
+    return window.swarm.uploadFiles(stamp.batchId, files, {
+      indexDocument: 'index.html'
+    })
+  } else {
+    // Development: Local Bee node
+    const bee = new Bee('http://localhost:1633')
+    const batchId = localStorage.getItem('dev-batch-id')
+    return bee.uploadFiles(batchId, files, { indexDocument: 'index.html' })
+  }
+}
 
-### Network Considerations
-- Use `deferred: false` for immediate availability
-- Enable `pin: true` for local persistence
-- Handle offline/connection issues gracefully
+export async function publishToFeed(topic: string, ref: string): Promise<string> {
+  if (window.swarm) {
+    const stamp = await window.swarm.getUsableStamp()
+    const signer = await window.swarm.getWalletSigner()
+    const writer = window.swarm.makeFeedWriter('sequence', topic, signer)
+    await writer.upload(stamp.batchId, ref)
+    const manifest = await window.swarm.createFeedManifest(
+      stamp.batchId, 'sequence', topic, signer.address
+    )
+    return manifest.reference
+  } else {
+    // Local dev implementation with bee-js...
+  }
+}
+```
+
+---
+
+## Error Handling
+
+The app handles `window.swarm` error codes gracefully:
+
+| Code | Meaning | User Message |
+|------|---------|--------------|
+| `4001` | User rejected permission | "Permission required to publish" |
+| `4100` | Unauthorized | "Please grant permission to continue" |
+| `4900` | Bee not connected | "Connecting to Swarm network..." |
+| `4901` | No postage stamp | "You need a postage stamp. Get one in browser settings." |
+| `4902` | Stamp capacity full | "Your stamp is full. Please get a new one." |
+| `4903` | Feed not found | *(Expected on first publish, handle silently)* |
+| `-32000` | Network error | "Network error. Please try again." |
+
+---
+
+## Key Technical Decisions
+
+### Wallet = Identity
+- User's Ethereum wallet address owns their feeds
+- No separate "feed keys" to manage or back up
+- Signing happens via `window.ethereum` (wallet prompt)
+
+### Browser Manages Stamps
+- App calls `window.swarm.getUsableStamp()`
+- Browser handles stamp selection, purchase UI
+- App just needs to handle "no stamp" error gracefully
+
+### File Paths via File.name
+- Each `File` object's `name` property includes the path
+- `new File([data], 'images/logo.png')` → served at `/images/logo.png`
+- Browser/Swarm preserves directory structure in manifest
+
+### Feed Manifest = Permanent URL
+- Created once on first publish via `createFeedManifest()`
+- Stored in localStorage
+- Same URL serves latest content after updates
 
 ---
 
@@ -274,9 +329,9 @@ Swarm Cities is a Neocities-inspired static website builder that runs entirely o
 | Templates | Pre-built site templates |
 | Drag-and-Drop Builder | Visual site construction |
 | Markdown Support | Convert MD to HTML |
-| Collaboration | Shared editing (requires key sharing) |
-| Analytics | Decentralized view counting |
-| Comments/Guestbook | Feed-based interaction features |
+| Site Preview | Preview before publishing |
+| Version History | Access previous versions via feed |
+| Custom Domains | Point ENS names to feed manifests |
 
 ---
 
@@ -294,33 +349,61 @@ Swarm Cities is a Neocities-inspired static website builder that runs entirely o
 
 | Risk | Mitigation |
 |------|------------|
-| Bee node unavailable | Clear error messaging, connection guide |
-| Postage stamp expired | Status monitoring, renewal reminders |
-| Lost feed key | Prominent backup prompts, export feature |
-| Large file uploads fail | Size limits, chunked upload consideration |
+| `window.swarm` unavailable | Detect and show "Use Freedom Browser" message |
+| No postage stamp (4901) | Guide user to browser settings |
+| Wallet not connected | Clear prompt with RainbowKit |
+| Large file uploads fail | Size limits, clear feedback |
 | Network latency | Progress indicators, optimistic UI |
 
 ---
 
-## Getting Started (Development)
+## Development Setup
 
 ```bash
 # Prerequisites
 # - Node.js 18+
-# - Local Bee node running at localhost:1633
-# - Postage stamp (for testing uploads)
+# - For local testing: Bee node at localhost:1633 with valid postage stamp
 
-# Initialize project
-npm init swarm-app@latest swarm-cities vite-tsx
-cd swarm-cities
+# Install dependencies
 npm install
 
-# Start development
+# Start development server
 npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build
+npm run preview
 ```
+
+### Local Development (without Freedom Browser)
+
+For testing without Freedom Browser, the app falls back to direct bee-js:
+
+1. Run a local Bee node at `localhost:1633`
+2. Get a postage stamp batch ID
+3. Store it: `localStorage.setItem('dev-batch-id', 'your-batch-id')`
+4. The app will use bee-js directly
+
+### Production (Freedom Browser)
+
+In Freedom Browser:
+1. `window.swarm` is available
+2. Stamps are managed by the browser
+3. Wallet signing via `window.ethereum`
 
 ---
 
-*Document Version: 1.0*  
-*Last Updated: December 2024*
+## Related Documentation
 
+| Document | Description |
+|----------|-------------|
+| `window-swarm-api-spec-v1.md` | Finalized API specification |
+| `freedom-browser-integration.md` | Initial integration requirements |
+| `o5-swarm-website-builder.md` | Original design document |
+
+---
+
+*Document Version: 2.0*  
+*Last Updated: December 2024*
