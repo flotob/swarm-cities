@@ -1,4 +1,3 @@
-import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { useBeeContext } from '../context/BeeContext'
 import './Header.css'
 
@@ -40,12 +39,6 @@ export function Header({ onLogoClick, showBackButton }: HeaderProps) {
           <span className="status-dot"></span>
           <span className="status-text">{getStatusText()}</span>
         </div>
-        
-        <ConnectButton 
-          showBalance={false}
-          chainStatus="icon"
-          accountStatus="address"
-        />
       </div>
     </header>
   )
