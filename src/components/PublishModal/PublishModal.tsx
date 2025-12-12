@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useFileStore } from '../../store/fileStore'
 import { useBeeContext } from '../../context/BeeContext'
 import { 
-  uploadSite, 
+  publishWithFeed,
   projectFilesToFileArray, 
-  getBzzUrl,
   isSwarmError,
   getSwarmErrorMessage,
   SwarmErrorCodes,
   hasWindowSwarm,
+  getSavedSites,
+  getSiteByTopic,
+  generateTopic,
+  isValidTopic,
+  type SiteInfo,
+  type PublishResult,
 } from '../../services/swarm'
 import './PublishModal.css'
 
@@ -21,8 +26,14 @@ interface PublishModalProps {
 export function PublishModal({ onClose }: PublishModalProps) {
   const [state, setState] = useState<PublishState>('ready')
   const [progress, setProgress] = useState('')
-  const [result, setResult] = useState<{ reference: string; url: string } | null>(null)
+  const [result, setResult] = useState<PublishResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  
+  // Site name / topic
+  const [siteName, setSiteName] = useState('')
+  const [topic, setTopic] = useState('')
+  const [existingSite, setExistingSite] = useState<SiteInfo | null>(null)
+  const [savedSites, setSavedSites] = useState<SiteInfo[]>([])
   
   const { status, nodeInfo } = useBeeContext()
   const { getAllFiles, markAllSaved } = useFileStore()
@@ -30,10 +41,41 @@ export function PublishModal({ onClose }: PublishModalProps) {
   const files = getAllFiles()
   const isConnected = status === 'connected'
   const hasIndex = files.some(f => f.path === 'index.html')
+  const canUseFeed = hasWindowSwarm()
+  
+  // Load saved sites on mount
+  useEffect(() => {
+    setSavedSites(getSavedSites())
+  }, [])
+  
+  // Update topic when site name changes
+  useEffect(() => {
+    const newTopic = generateTopic(siteName)
+    setTopic(newTopic)
+    
+    // Check if this topic already exists
+    if (newTopic) {
+      const existing = getSiteByTopic(newTopic)
+      setExistingSite(existing || null)
+    } else {
+      setExistingSite(null)
+    }
+  }, [siteName])
+  
+  const handleSelectExistingSite = (site: SiteInfo) => {
+    setSiteName(site.topic) // Use topic as name
+    setTopic(site.topic)
+    setExistingSite(site)
+  }
   
   const handlePublish = async () => {
     if (!isConnected) {
       setError('Not connected to Swarm. Please wait for connection.')
+      return
+    }
+    
+    if (!topic || !isValidTopic(topic)) {
+      setError('Please enter a valid site name (letters, numbers, and hyphens only).')
       return
     }
     
@@ -52,24 +94,27 @@ export function PublishModal({ onClose }: PublishModalProps) {
         }))
       )
       
-      setProgress('Uploading to Swarm...')
+      if (canUseFeed) {
+        setProgress('Uploading to Swarm...')
+      } else {
+        setProgress('Uploading to Swarm (without persistent URL)...')
+      }
       
-      // Upload to Swarm
-      const uploadResult = await uploadSite(fileArray, {
+      // Publish with feed (or simple upload if no window.swarm)
+      const publishResult = await publishWithFeed(fileArray, topic, {
         indexDocument: 'index.html',
         errorDocument: files.some(f => f.path === '404.html') ? '404.html' : undefined,
       })
       
       // Success!
-      const url = getBzzUrl(uploadResult.reference)
-      setResult({
-        reference: uploadResult.reference,
-        url,
-      })
+      setResult(publishResult)
       setState('success')
       
       // Mark all files as saved
       markAllSaved()
+      
+      // Refresh saved sites
+      setSavedSites(getSavedSites())
       
     } catch (err) {
       console.error('Publish error:', err)
@@ -97,14 +142,14 @@ export function PublishModal({ onClose }: PublishModalProps) {
   }
   
   const handleCopyUrl = () => {
-    if (result) {
-      navigator.clipboard.writeText(result.url)
+    if (result?.permanentUrl) {
+      navigator.clipboard.writeText(result.permanentUrl)
     }
   }
   
   const handleCopyReference = () => {
-    if (result) {
-      navigator.clipboard.writeText(result.reference)
+    if (result?.contentReference) {
+      navigator.clipboard.writeText(result.contentReference)
     }
   }
   
@@ -115,7 +160,7 @@ export function PublishModal({ onClose }: PublishModalProps) {
           <h2>
             {state === 'ready' && '🚀 Publish to Swarm'}
             {state === 'uploading' && '📤 Publishing...'}
-            {state === 'success' && '✅ Published!'}
+            {state === 'success' && (result?.isUpdate ? '✅ Site Updated!' : '✅ Site Published!')}
             {state === 'error' && '❌ Publish Failed'}
           </h2>
           <button className="modal-close" onClick={onClose}>×</button>
@@ -125,11 +170,51 @@ export function PublishModal({ onClose }: PublishModalProps) {
           {state === 'ready' && (
             <>
               <p className="modal-description">
-                Your site will be uploaded to the Swarm decentralized network.
-                {nodeInfo.provider === 'window.swarm' 
-                  ? ' Publishing via Freedom Browser.'
-                  : ' Publishing via local Bee node.'}
+                {canUseFeed 
+                  ? 'Your site will be published with a permanent URL that stays the same when you update.'
+                  : 'Publishing to local Bee node. Note: Permanent URLs require Freedom Browser.'}
               </p>
+              
+              {/* Site name input */}
+              <div className="input-group">
+                <label htmlFor="site-name">Site Name</label>
+                <input
+                  id="site-name"
+                  type="text"
+                  value={siteName}
+                  onChange={(e) => setSiteName(e.target.value)}
+                  placeholder="my-awesome-site"
+                  className="site-name-input"
+                  autoFocus
+                />
+                {topic && (
+                  <span className="topic-preview">
+                    Topic: <code>{topic}</code>
+                    {existingSite && <span className="update-badge">Will update existing site</span>}
+                  </span>
+                )}
+              </div>
+              
+              {/* Existing sites */}
+              {savedSites.length > 0 && (
+                <div className="existing-sites">
+                  <label>Or update an existing site:</label>
+                  <div className="sites-list">
+                    {savedSites.map(site => (
+                      <button
+                        key={site.topic}
+                        className={`site-item ${topic === site.topic ? 'selected' : ''}`}
+                        onClick={() => handleSelectExistingSite(site)}
+                      >
+                        <span className="site-topic">{site.topic}</span>
+                        <span className="site-date">
+                          {new Date(site.lastPublished).toLocaleDateString()}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               
               <div className="publish-summary">
                 <div className="summary-item">
@@ -140,6 +225,12 @@ export function PublishModal({ onClose }: PublishModalProps) {
                   <span className="summary-label">Entry Point</span>
                   <span className="summary-value">
                     {hasIndex ? 'index.html ✓' : 'Missing ⚠️'}
+                  </span>
+                </div>
+                <div className="summary-item">
+                  <span className="summary-label">Action</span>
+                  <span className="summary-value">
+                    {existingSite ? 'Update existing site' : 'Create new site'}
                   </span>
                 </div>
                 <div className="summary-item">
@@ -167,9 +258,9 @@ export function PublishModal({ onClose }: PublishModalProps) {
                 <button 
                   className="primary-button" 
                   onClick={handlePublish}
-                  disabled={!isConnected || !hasIndex}
+                  disabled={!isConnected || !hasIndex || !topic}
                 >
-                  Publish Now
+                  {existingSite ? 'Update Site' : 'Publish Site'}
                 </button>
               </div>
             </>
@@ -186,28 +277,46 @@ export function PublishModal({ onClose }: PublishModalProps) {
           {state === 'success' && result && (
             <>
               <p className="success-message">
-                Your site is now live on the Swarm network!
+                {result.isUpdate 
+                  ? 'Your site has been updated! The URL remains the same.'
+                  : 'Your site is now live on the Swarm network!'}
               </p>
               
               <div className="result-section">
-                <label>Site URL</label>
+                <label>
+                  {result.feedReference ? 'Permanent Site URL' : 'Site URL'}
+                </label>
                 <div className="result-value">
-                  <code>{result.url}</code>
+                  <code>{result.permanentUrl}</code>
                   <button className="copy-button" onClick={handleCopyUrl} title="Copy URL">
                     📋
                   </button>
                 </div>
+                {result.feedReference && (
+                  <p className="result-hint">
+                    ✨ This URL is permanent — it will always show your latest content.
+                  </p>
+                )}
               </div>
               
               <div className="result-section">
-                <label>Swarm Reference</label>
+                <label>Content Reference</label>
                 <div className="result-value">
-                  <code className="reference">{result.reference}</code>
+                  <code className="reference">{result.contentReference}</code>
                   <button className="copy-button" onClick={handleCopyReference} title="Copy reference">
                     📋
                   </button>
                 </div>
               </div>
+              
+              {result.ownerAddress && (
+                <div className="result-section">
+                  <label>Owner</label>
+                  <div className="result-value">
+                    <code className="reference">{result.ownerAddress}</code>
+                  </div>
+                </div>
+              )}
               
               <p className="result-note">
                 Share this URL with anyone using a Swarm-enabled browser to view your site.
@@ -242,4 +351,3 @@ export function PublishModal({ onClose }: PublishModalProps) {
     </div>
   )
 }
-

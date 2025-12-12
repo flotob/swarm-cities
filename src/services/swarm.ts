@@ -39,7 +39,20 @@ export interface PublishResult {
   contentReference: string
   feedReference?: string
   permanentUrl?: string
+  isUpdate: boolean
+  ownerAddress?: string
 }
+
+export interface SiteInfo {
+  topic: string
+  feedManifest: string
+  ownerAddress: string
+  lastPublished: number
+  permanentUrl: string
+}
+
+// LocalStorage keys
+const SITES_STORAGE_KEY = 'swarm-cities-sites'
 
 /**
  * Get human-readable error message from Swarm error code
@@ -99,7 +112,7 @@ export function projectFilesToFileArray(
 }
 
 /**
- * Upload a website to Swarm
+ * Upload a website to Swarm (without feed - returns temporary URL)
  * 
  * Uses window.swarm if available, otherwise falls back to bee-js
  */
@@ -151,6 +164,101 @@ export async function uploadSite(
 }
 
 /**
+ * Publish a website with a persistent feed URL
+ * 
+ * This creates a feed that can be updated, giving a permanent URL.
+ * The URL stays the same even when the site content changes.
+ */
+export async function publishWithFeed(
+  files: File[],
+  topic: string,
+  options: { indexDocument?: string; errorDocument?: string } = {}
+): Promise<PublishResult> {
+  const { indexDocument = 'index.html', errorDocument } = options
+  
+  if (!hasWindowSwarm()) {
+    // For local development, fall back to simple upload (no feeds)
+    console.warn('Feeds not supported in local development. Using simple upload.')
+    const result = await uploadSite(files, options)
+    return {
+      contentReference: result.reference,
+      permanentUrl: getBzzUrl(result.reference),
+      isUpdate: false,
+    }
+  }
+  
+  console.log('Publishing with feed, topic:', topic)
+  
+  // 1. Get stamp
+  const stamp = await window.swarm!.getUsableStamp()
+  console.log('Got stamp:', stamp.batchId.slice(0, 8) + '...')
+  
+  // 2. Upload files
+  console.log('Uploading files...')
+  const uploadResult = await window.swarm!.uploadFiles(stamp.batchId, files, {
+    indexDocument,
+    errorDocument,
+  })
+  console.log('Files uploaded:', uploadResult.reference)
+  
+  // 3. Get wallet signer
+  console.log('Getting wallet signer...')
+  const signer = await window.swarm!.getWalletSigner()
+  const ownerAddress = signer.address
+  console.log('Signer address:', ownerAddress)
+  
+  // 4. Create/update feed
+  console.log('Updating feed...')
+  const writer = window.swarm!.makeFeedWriter('sequence', topic, signer)
+  await writer.upload(stamp.batchId, uploadResult.reference)
+  console.log('Feed updated')
+  
+  // 5. Check if we already have a manifest for this topic
+  const existingSite = getSiteByTopic(topic)
+  let feedManifest: string
+  let isUpdate = false
+  
+  if (existingSite && existingSite.ownerAddress === ownerAddress) {
+    // This is an update - reuse existing manifest
+    feedManifest = existingSite.feedManifest
+    isUpdate = true
+    console.log('Updating existing site, manifest:', feedManifest)
+  } else {
+    // First publish - create new manifest
+    console.log('Creating feed manifest...')
+    const manifest = await window.swarm!.createFeedManifest(
+      stamp.batchId,
+      'sequence',
+      topic,
+      ownerAddress
+    )
+    feedManifest = manifest.reference
+    console.log('Feed manifest created:', feedManifest)
+  }
+  
+  // 6. Save site info
+  const permanentUrl = getBzzUrl(feedManifest)
+  saveSiteInfo({
+    topic,
+    feedManifest,
+    ownerAddress,
+    lastPublished: Date.now(),
+    permanentUrl,
+  })
+  
+  console.log('Published successfully!')
+  console.log('Permanent URL:', permanentUrl)
+  
+  return {
+    contentReference: uploadResult.reference,
+    feedReference: feedManifest,
+    permanentUrl,
+    isUpdate,
+    ownerAddress,
+  }
+}
+
+/**
  * Get the bzz:// URL for a reference
  */
 export function getBzzUrl(reference: string): string {
@@ -164,3 +272,71 @@ export function getGatewayUrl(reference: string, gateway = 'https://gateway.eths
   return `${gateway}/bzz/${reference}/`
 }
 
+// ============================================================================
+// Site Storage (localStorage)
+// ============================================================================
+
+/**
+ * Get all saved sites
+ */
+export function getSavedSites(): SiteInfo[] {
+  try {
+    const data = localStorage.getItem(SITES_STORAGE_KEY)
+    return data ? JSON.parse(data) : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Get a site by topic
+ */
+export function getSiteByTopic(topic: string): SiteInfo | undefined {
+  const sites = getSavedSites()
+  return sites.find(s => s.topic === topic)
+}
+
+/**
+ * Save site info
+ */
+export function saveSiteInfo(site: SiteInfo): void {
+  const sites = getSavedSites()
+  const existingIndex = sites.findIndex(s => s.topic === site.topic)
+  
+  if (existingIndex >= 0) {
+    sites[existingIndex] = site
+  } else {
+    sites.push(site)
+  }
+  
+  localStorage.setItem(SITES_STORAGE_KEY, JSON.stringify(sites))
+}
+
+/**
+ * Delete a saved site
+ */
+export function deleteSavedSite(topic: string): void {
+  const sites = getSavedSites().filter(s => s.topic !== topic)
+  localStorage.setItem(SITES_STORAGE_KEY, JSON.stringify(sites))
+}
+
+/**
+ * Generate a default topic name from a site name
+ * Normalizes to lowercase, replaces spaces with hyphens
+ */
+export function generateTopic(siteName: string): string {
+  return siteName
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 50) // Limit length
+}
+
+/**
+ * Check if a topic is valid
+ */
+export function isValidTopic(topic: string): boolean {
+  return topic.length > 0 && topic.length <= 50 && /^[a-z0-9-]+$/.test(topic)
+}
