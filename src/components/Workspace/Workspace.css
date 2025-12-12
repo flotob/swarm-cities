@@ -4,10 +4,16 @@
   overflow: hidden;
 }
 
-.workspace-editor {
+.workspace-main {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
+.workspace-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
