@@ -22,20 +22,17 @@ export function useBee() {
     
     try {
       // Check if bee node is healthy
-      const health = await bee.checkConnection()
+      await bee.checkConnection()
       
       // Try to get node info
       const nodeAddresses = await bee.getNodeAddresses()
       
       setNodeInfo({
         isConnected: true,
-        version: health.version,
-        status: health.status,
       })
       setStatus('connected')
       
       console.log('Bee node connected:', {
-        health,
         overlay: nodeAddresses.overlay,
       })
     } catch (err) {

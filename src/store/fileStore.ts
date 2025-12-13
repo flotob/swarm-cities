@@ -5,7 +5,6 @@ import {
   isBinaryFile,
   generateId,
   normalizePath,
-  getFileName,
   fileToBase64,
   fileToText,
   getDefaultContent,

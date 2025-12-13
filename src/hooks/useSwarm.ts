@@ -53,15 +53,14 @@ export function useSwarm() {
     
     // Fallback: try local Bee node via bee-js
     try {
-      const health = await bee.checkConnection()
+      await bee.checkConnection()
       
       setNodeInfo({
         isConnected: true,
         provider: 'bee-js',
-        version: health.version,
       })
       setStatus('connected')
-      console.log('Connected via bee-js to local node:', health)
+      console.log('Connected via bee-js to local node')
     } catch (err) {
       // Neither window.swarm nor local node available
       console.log('No Swarm connection available')

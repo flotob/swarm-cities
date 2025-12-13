@@ -1,4 +1,5 @@
 import { useBeeContext } from '../context/BeeContext'
+import { DeploySection } from './DeploySection'
 import './Hero.css'
 
 interface HeroProps {
@@ -83,6 +84,8 @@ export function Hero({ onStartBuilding }: HeroProps) {
           <p>Get a stable address that survives updates</p>
         </div>
       </div>
+      
+      <DeploySection />
     </section>
   )
 }

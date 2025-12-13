@@ -9,6 +9,7 @@
 import { Bee } from '@ethersphere/bee-js'
 import { BEE_API_URL } from '../config/wagmi'
 import '../types/swarm.d.ts'
+import { saveFeedSite, saveSimpleUpload, getFeedSiteByName } from './registry'
 
 // Error codes from window.swarm spec
 export const SwarmErrorCodes = {
@@ -41,18 +42,8 @@ export interface PublishResult {
   permanentUrl?: string
   isUpdate: boolean
   ownerAddress?: string
+  mode: 'feed' | 'simple'
 }
-
-export interface SiteInfo {
-  topic: string
-  feedManifest: string
-  ownerAddress: string
-  lastPublished: number
-  permanentUrl: string
-}
-
-// LocalStorage keys
-const SITES_STORAGE_KEY = 'swarm-cities-sites'
 
 /**
  * Get human-readable error message from Swarm error code
@@ -164,6 +155,34 @@ export async function uploadSite(
 }
 
 /**
+ * Publish a website with simple upload (no feed, temporary URL)
+ */
+export async function publishSimple(
+  files: File[],
+  options: { indexDocument?: string; errorDocument?: string } = {}
+): Promise<PublishResult> {
+  console.log('Publishing with simple upload (no feed)...')
+  
+  const result = await uploadSite(files, options)
+  const permanentUrl = getBzzUrl(result.reference)
+  
+  // Save to registry
+  saveSimpleUpload({
+    reference: result.reference,
+    url: permanentUrl,
+    uploadedAt: Date.now(),
+    fileCount: files.length,
+  })
+  
+  return {
+    contentReference: result.reference,
+    permanentUrl,
+    isUpdate: false,
+    mode: 'simple',
+  }
+}
+
+/**
  * Publish a website with a persistent feed URL
  * 
  * This creates a feed that can be updated, giving a permanent URL.
@@ -179,12 +198,7 @@ export async function publishWithFeed(
   if (!hasWindowSwarm()) {
     // For local development, fall back to simple upload (no feeds)
     console.warn('Feeds not supported in local development. Using simple upload.')
-    const result = await uploadSite(files, options)
-    return {
-      contentReference: result.reference,
-      permanentUrl: getBzzUrl(result.reference),
-      isUpdate: false,
-    }
+    return publishSimple(files, options)
   }
   
   console.log('Publishing with feed, topic:', topic)
@@ -214,7 +228,7 @@ export async function publishWithFeed(
   console.log('Feed updated')
   
   // 5. Check if we already have a manifest for this topic
-  const existingSite = getSiteByTopic(topic)
+  const existingSite = getFeedSiteByName(topic)
   let feedManifest: string
   let isUpdate = false
   
@@ -236,10 +250,10 @@ export async function publishWithFeed(
     console.log('Feed manifest created:', feedManifest)
   }
   
-  // 6. Save site info
+  // 6. Save to registry
   const permanentUrl = getBzzUrl(feedManifest)
-  saveSiteInfo({
-    topic,
+  saveFeedSite({
+    name: topic,
     feedManifest,
     ownerAddress,
     lastPublished: Date.now(),
@@ -255,6 +269,7 @@ export async function publishWithFeed(
     permanentUrl,
     isUpdate,
     ownerAddress,
+    mode: 'feed',
   }
 }
 
@@ -270,54 +285,6 @@ export function getBzzUrl(reference: string): string {
  */
 export function getGatewayUrl(reference: string, gateway = 'https://gateway.ethswarm.org'): string {
   return `${gateway}/bzz/${reference}/`
-}
-
-// ============================================================================
-// Site Storage (localStorage)
-// ============================================================================
-
-/**
- * Get all saved sites
- */
-export function getSavedSites(): SiteInfo[] {
-  try {
-    const data = localStorage.getItem(SITES_STORAGE_KEY)
-    return data ? JSON.parse(data) : []
-  } catch {
-    return []
-  }
-}
-
-/**
- * Get a site by topic
- */
-export function getSiteByTopic(topic: string): SiteInfo | undefined {
-  const sites = getSavedSites()
-  return sites.find(s => s.topic === topic)
-}
-
-/**
- * Save site info
- */
-export function saveSiteInfo(site: SiteInfo): void {
-  const sites = getSavedSites()
-  const existingIndex = sites.findIndex(s => s.topic === site.topic)
-  
-  if (existingIndex >= 0) {
-    sites[existingIndex] = site
-  } else {
-    sites.push(site)
-  }
-  
-  localStorage.setItem(SITES_STORAGE_KEY, JSON.stringify(sites))
-}
-
-/**
- * Delete a saved site
- */
-export function deleteSavedSite(topic: string): void {
-  const sites = getSavedSites().filter(s => s.topic !== topic)
-  localStorage.setItem(SITES_STORAGE_KEY, JSON.stringify(sites))
 }
 
 /**

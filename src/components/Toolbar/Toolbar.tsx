@@ -1,12 +1,15 @@
-import { useState } from 'react'
 import { useFileStore } from '../../store/fileStore'
-import { useBeeContext } from '../../context/BeeContext'
 import { PublishModal } from '../PublishModal'
 import './Toolbar.css'
 
-export function Toolbar() {
-  const [showPublishModal, setShowPublishModal] = useState(false)
-  const { status } = useBeeContext()
+interface ToolbarProps {
+  selectedSite: string | null
+  showPublishModal: boolean
+  onOpenPublish: () => void
+  onClosePublish: () => void
+}
+
+export function Toolbar({ selectedSite, showPublishModal, onOpenPublish, onClosePublish }: ToolbarProps) {
   const { getAllFiles, hasUnsavedChanges } = useFileStore()
   
   const files = getAllFiles()
@@ -23,6 +26,12 @@ export function Toolbar() {
             {files.length} file{files.length !== 1 ? 's' : ''}
             {hasUnsavedChanges() && <span className="unsaved-badge">• Unsaved changes</span>}
           </span>
+          
+          {selectedSite && (
+            <span className="selected-site-badge">
+              Updating: <strong>{selectedSite}</strong>
+            </span>
+          )}
         </div>
         
         <div className="toolbar-right">
@@ -34,28 +43,30 @@ export function Toolbar() {
           
           <button
             className="publish-button"
-            onClick={() => setShowPublishModal(true)}
+            onClick={onOpenPublish}
             disabled={!canPublish}
             title={
               !hasFiles 
                 ? 'Add files to publish' 
                 : !hasIndex 
                   ? 'Create an index.html file' 
-                  : 'Publish to Swarm'
+                  : selectedSite
+                    ? `Update ${selectedSite}`
+                    : 'Publish to Swarm'
             }
           >
             <span className="publish-icon">🚀</span>
-            Publish to Swarm
+            {selectedSite ? `Update ${selectedSite}` : 'Publish to Swarm'}
           </button>
         </div>
       </div>
       
       {showPublishModal && (
         <PublishModal 
-          onClose={() => setShowPublishModal(false)} 
+          onClose={onClosePublish}
+          preselectedSite={selectedSite || undefined}
         />
       )}
     </>
   )
 }
-
